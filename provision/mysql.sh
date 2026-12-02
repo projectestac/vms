@@ -1,26 +1,54 @@
 #!/bin/bash
 
 pass=$1
-dbname=$2
 
-echo 'Install MySQL'
+echo "MySQL: Installing official repository..."
+sudo dnf install -y https://dev.mysql.com/get/mysql80-community-release-el9-1.noarch.rpm > /dev/null 2>&1
 
-sudo debconf-set-selections <<< "mysql-server mysql-server/root_password password $pass"
-sudo debconf-set-selections <<< "mysql-server mysql-server/root_password_again password $pass"
+echo "MySQL: Installing server..."
+sudo rpm --import https://repo.mysql.com/RPM-GPG-KEY-mysql-2023 > /dev/null 2>&1
+sudo dnf install -y mysql-community-server > /dev/null 2>&1
 
-sudo apt-get install -qq mysql-server-5.7 &> /dev/null
-sudo sed -i 's/127.0.0.1/0.0.0.0/g' /etc/mysql/my.cnf
-sudo sed -i 's/\[mysqld\]/\[mysqld\]\nwait_timeout = 100\nmax_connections=500/g' /etc/mysql/my.cnf
+echo "MySQL: Configuring..."
 
-sudo service mysql restart
+# Start the server to configure it
+sudo systemctl start mysqld
 
-sudo debconf-set-selections <<< "phpmyadmin phpmyadmin/dbconfig-install boolean true"
-sudo debconf-set-selections <<< "phpmyadmin phpmyadmin/app-password-confirm password $pass"
-sudo debconf-set-selections <<< "phpmyadmin phpmyadmin/mysql/admin-pass password $pass"
-sudo debconf-set-selections <<< "phpmyadmin phpmyadmin/mysql/app-pass password $pass"
-sudo debconf-set-selections <<< "phpmyadmin phpmyadmin/reconfigure-webserver multiselect apache2"
+# Get the temporary password created during installation (mysql service must be running)
+temp_pass="$(sudo grep 'temporary password' /var/log/mysqld.log | awk '{print $NF}')"
 
-sudo apt-get install -qq phpmyadmin &> /dev/null
+# Disable history expansion to avoid problems with special characters in the password
+set +H
 
-sudo sed -i "s/.*\['auth_type'\].*/\$cfg['Servers'][\$i]['auth_type'] = 'config';\n\$cfg['Servers'][\$i]['user'] = 'root';\n\$cfg['Servers'][\$i]['password'] = 'agora';/" /etc/phpmyadmin/config.inc.php
-sudo sed -i '/^.*open_basedir/ s/$/:\/tmp\//' /etc/apache2/conf-available/phpmyadmin.conf
+# Execute ALTER USER because is required to remove the password policy
+mysql --connect-expired-password -u root -p"$temp_pass" -e "ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY '$temp_pass'" > /dev/null 2>&1
+
+# Remove password policy to be able to set an insecure password for development
+mysql --connect-expired-password -u root -p"$temp_pass" -e "UNINSTALL COMPONENT 'file://component_validate_password'" > /dev/null 2>&1
+
+# Set the insecure password
+mysql --connect-expired-password -u root -p"$temp_pass" -e "ALTER USER 'root'@'localhost' IDENTIFIED WITH mysql_native_password BY '$pass'" > /dev/null 2>&1
+
+# Allow remote connection
+mysql --connect-expired-password -u root -p"$pass" mysql -e "UPDATE user SET Host = '%' WHERE user.Host = 'localhost' AND user.User = 'root'" > /dev/null 2>&1
+
+# Set some configuration parameters
+sudo sed -i 's/\[mysqld\]/\[mysqld\]\nbind-address = 0.0.0.0\nwait_timeout = 100\nmax_connections=500/g' /etc/my.cnf
+
+echo "MySQL: Activating and initializing as a service..."
+sudo systemctl daemon-reload
+sudo systemctl enable mysqld > /dev/null 2>&1
+sudo systemctl restart mysqld
+
+echo "MySQL installed and running."
+
+echo 'phpMyAdmin: Installing...'
+pushd /opt/ &> /dev/null || exit
+sudo wget https://www.phpmyadmin.net/downloads/phpMyAdmin-latest-all-languages.tar.gz &> /dev/null
+sudo mkdir phpmyadmin && sudo tar -xvzf phpMyAdmin-latest-all-languages.tar.gz -C phpmyadmin --strip-components=1 &> /dev/null
+sudo rm phpMyAdmin-latest-all-languages.tar.gz &> /dev/null
+
+echo 'phpMyAdmin: Configuring...'
+sudo cp phpmyadmin/config.sample.inc.php phpmyadmin/config.inc.php
+sudo sed -i "s/.*\['auth_type'\].*/\$cfg['Servers'][\$i]['auth_type'] = 'config';\n\$cfg['Servers'][\$i]['user'] = 'root';\n\$cfg['Servers'][\$i]['password'] = '$pass';/" phpmyadmin/config.inc.php
+popd &> /dev/null || exit

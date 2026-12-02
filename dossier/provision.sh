@@ -7,30 +7,36 @@ echo 'Provision Dossier'
 rootdir=/dades/dossier
 wwwdir=$rootdir/html
 
-sudo chmod -R 664 $wwwdir
-
+# Uploaded files live outside the synced folder, in wp-content/uploads/sites/N
 mkdir_777 $rootdir/uploads
-mkdir_777 $rootdir/cache
+if [ -f /git/dossier/sql/files.zip ]; then
+    sudo unzip -oq /git/dossier/sql/files.zip -d $rootdir/uploads/
+    chown_777 $rootdir/uploads
+fi
 
 sudo rm -Rf $wwwdir/wp-content/uploads
 sudo ln -s $rootdir/uploads $wwwdir/wp-content/uploads
-sudo unzip /git/dossier/sql/files.zip -d $rootdir/uploads/
-sudo chmod -R 777 $wwwdir/wp-content/uploads
 
-sudo rm -Rf $wwwdir/wp-content/cache
-sudo ln -s $rootdir/cache $wwwdir/wp-content/cache
-sudo chmod -R 777 $wwwdir/wp-content/cache
+# wp-config.php and .htaccess are not versioned. They are created from the -dist files only when missing,
+# so the provision doesn't overwrite a configuration that has been edited
+if [ ! -f $wwwdir/.htaccess ]; then
+    sudo cp $wwwdir/.htaccess-dist $wwwdir/.htaccess
+fi
 
-sudo cp $wwwdir/.htaccess-dist $wwwdir/.htaccess
-sudo chmod 664 $wwwdir/.htaccess
-
-sudo cp $wwwdir/wp-config-dist.php $wwwdir/wp-config.php
-sudo chmod 664 $wwwdir/wp-config.php
-
-sudo cp $wwwdir/wp-content/wp-cache-config-dist.php $wwwdir/wp-content/wp-cache-config.php
-sudo chmod 777 $wwwdir/wp-content/wp-cache-config.php
+if [ ! -f $wwwdir/wp-config.php ]; then
+    sudo cp $wwwdir/wp-config-dist.php $wwwdir/wp-config.php
+fi
 
 /vms/dossier/import_db.sh global
 /vms/dossier/import_db.sh 0
 /vms/dossier/import_db.sh 1
 /vms/dossier/import_db.sh 2
+
+# The dumps use the domain dossier-virtual.xtec.cat. It must match DOMAIN_CURRENT_SITE in wp-config.php
+/vms/dossier/set_domain.sh dossier-virtual.xtec.cat dossier-aws.xtec.cat
+
+# The dumps come from WordPress 4.7: upgrade the database of all the sites
+echo 'Upgrading the databases of WordPress...'
+pushd $wwwdir > /dev/null || exit
+sudo -u apache /usr/local/bin/wp core update-db --network || echo 'ERROR: wp core update-db --network failed'
+popd > /dev/null || exit

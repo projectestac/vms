@@ -3,8 +3,8 @@
 source "/vms/provision/functions.sh"
 
 /vms/provision/base.sh
-/vms/provision/php7.sh
-/vms/provision/mysql.sh $pass
-/vms/dossier/provision.sh
+/vms/provision/php.sh
+#/vms/provision/redis.sh
+/vms/provision/mysql.sh "$pass"
 
-sudo service apache2 restart
+/vms/dossier/provision.sh

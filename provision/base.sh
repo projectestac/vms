@@ -1,39 +1,33 @@
 #!/bin/bash
 
-echo 'Update packages'
+echo 'Updating packages...'
+sudo dnf update -y > /dev/null 2>&1
 
-sudo apt-get update &> /dev/null
-sudo apt-get autoremove -qq &> /dev/null
+echo 'Upgrading system...'
+sudo dnf upgrade -y > /dev/null 2>&1
 
-echo 'Install base packages'
-sudo apt-get install -qq gcc-multilib texlive ghostscript imagemagick vsftpd &> /dev/null
+echo 'Installing base packages...'
+sudo dnf install -y texlive ghostscript texlive-dvisvgm poppler-utils unzip ImageMagick aspell graphviz git python3 python3-pip telnet > /dev/null 2>&1
 
-echo 'Log permissions'
+echo 'Setting locale...'
+sudo localectl set-locale LANG=ca_ES.utf8
+
+echo 'Setting system timezone...'
+sudo timedatectl set-timezone Europe/Madrid
+
+echo 'Setting log permissions...'
 sudo chmod -R 777 /var/log
 
-echo 'Install locales'
-sudo locale-gen ca_ES &> /dev/null
-sudo locale-gen ca_ES.UTF-8 &> /dev/null
-sudo locale-gen es_ES &> /dev/null
-sudo locale-gen es_ES.UTF-8 &> /dev/null
-#sudo dpkg-reconfigure locales &> /dev/null
-sudo update-locale LANG=ca_ES.utf8
-
-echo 'Set Timezone'
-sudo echo "Europe/Madrid" | sudo tee /etc/timezone  &> /dev/null
-sudo dpkg-reconfigure -f noninteractive tzdata &> /dev/null
-
-echo 'Increase swapsize'
-
-# size of swapfile in megabytes
+echo 'Setting swapsize...'
+# Size of swapfile in megabytes
 swapsize=2000
 
-# does the swap file already exist?
+# Does the swap file already exist?
 grep -q "swapfile" /etc/fstab
 
-# if not then create it
+# If not, then create it
 if [ $? -ne 0 ]; then
-  echo 'swapfile not found. Adding swapfile.'
+  echo 'swapfile not found. Adding swapfile...'
   fallocate -l ${swapsize}M /swapfile
   chmod 600 /swapfile
   mkswap /swapfile

@@ -1,25 +1,26 @@
 Vagrant.configure(2) do |config|
-  config.vm.box = "ubuntu/xenial64"
-  config.vm.provision :shell, inline: "hostnamectl set-hostname dossier"
 
+  config.vm.box = "gbailey/al2023"
+  config.vm.provision :shell, inline: "hostnamectl set-hostname dossier"
   config.vm.provision :hosts do |provisioner|
-    provisioner.add_host '127.0.0.1', ["dossier-virtual.xtec.cat"]
+    provisioner.add_host '127.0.0.1', ["dossier-aws.xtec.cat"]
   end
 
-  config.vm.network "private_network", ip: "192.168.56.24"
+  # The range 100.64.0.0/10 is not routed through the VPN of the Departament, which takes the private ranges
+  config.vm.network "private_network", ip: "100.64.56.24"
 
   config.vm.synced_folder "../dossier", "/git/dossier"
-  config.vm.synced_folder "../dossier/html", "/dades/dossier/html"
-
-  config.vm.synced_folder ".", "/vms", mount_options: ["dmode=775,fmode=775"]
+  config.vm.synced_folder "../dossier/html", "/dades/dossier/html", mount_options: ["dmode=777", "fmode=666"]
+  config.vm.synced_folder ".", "/vms"
 
   config.vm.provider "virtualbox" do |vb|
     vb.customize ["modifyvm", :id,
-                  "--name", "Dossier - PHP 7.0",
-                  "--memory", "2048",
-                  "--natdnshostresolver1", "on"]
-    vb.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]
-    vb.customize ["modifyvm", :id, "--natdnsproxy1", "on"]
+                  "--name", "Dossier - PHP 8.5",
+                  "--cpus", "4",
+                  "--memory", "2000",
+                  "--natdnshostresolver1", "on",
+                  "--natdnsproxy1", "on"]
   end
+
   config.vm.provision :shell, path: "provision.sh"
 end
