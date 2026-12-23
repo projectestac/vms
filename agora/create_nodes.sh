@@ -18,7 +18,7 @@ mkdir_777 "$datadir/$usu"
 pushd "$datadir/$usu" > /dev/null || exit
 sudo unzip -q "/git/agora/dump/$dump.zip"
 popd > /dev/null || exit
-chmod -R 777 "$datadir/$usu/"
+chown_777 "$datadir/$usu"
 
 sudo -E php /dades/html/wordpress/wp-includes/xtec/scripts/cli.php \
                 -s=script_enable_service \
