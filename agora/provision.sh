@@ -18,10 +18,41 @@ cp $wwwdir/portal/.env.example $wwwdir/portal/.env
 sudo sed -i "s/DB_PASSWORD=/DB_PASSWORD=agora/" $wwwdir/portal/.env
 
 pushd $wwwdir/portal > /dev/null || exit
-sudo /usr/bin/bash -c "php artisan key:generate" &> /dev/null
-sudo /usr/bin/bash -c "php artisan migrate:fresh --seed" &> /dev/null
-sudo /usr/bin/bash -c "php artisan optimize:clear" &> /dev/null
-sudo /usr/bin/bash -c "php artisan config:cache" &> /dev/null
+
+# Run an artisan command quietly, but show its output if it fails
+function artisan {
+    local output
+    if ! output=$(sudo php artisan "$@" --no-interaction 2>&1); then
+        echo "ERROR: php artisan $* failed:"
+        echo "$output"
+        return 1
+    fi
+}
+
+# bootstrap/cache lives in the synced folder, so it may hold stale caches
+# from a previous VM. Remove them so every command reads the fresh .env.
+sudo rm -f bootstrap/cache/*.php
+
+artisan key:generate --force
+
+# Fallback: make sure APP_KEY is really set, whatever happened above
+if ! grep -qE '^APP_KEY=base64:.+' .env; then
+    echo "APP_KEY not set by artisan, generating it with openssl"
+    appkey="base64:$(openssl rand -base64 32)"
+    if grep -q '^APP_KEY=' .env; then
+        sudo sed -i "s|^APP_KEY=.*|APP_KEY=$appkey|" .env
+    else
+        echo "APP_KEY=$appkey" | sudo tee -a .env > /dev/null
+    fi
+fi
+
+artisan migrate:fresh --seed --force
+artisan optimize:clear
+artisan config:cache
+
+if ! grep -qE "'key' => 'base64:.+'" bootstrap/cache/config.php; then
+    echo "ERROR: Portal config cache has no APP_KEY"
+fi
 popd > /dev/null || exit
 
 # App cache directory must be writable
@@ -63,9 +94,9 @@ chmod 444 $wwwdir/wordpress/.htaccess
 
 /vms/agora/create_nodes.sh usu1 centre-1 $rootdir pri usu12 nodes-pre.educaciodigital.cat
 /vms/agora/create_nodes.sh usu2 centre-2 $rootdir sec usu13 nodes-pre.educaciodigital.cat
-/vms/agora/create_nodes.sh usu3 centre-3 $rootdir cfa usu8 pwc-int.educacio.intranet/agora
-/vms/agora/create_nodes.sh usu4 centre-4 $rootdir eoi usu9 pwc-int.educacio.intranet/agora
-/vms/agora/create_nodes.sh usu5 centre-5 $rootdir zer usu10 pwc-int.educacio.intranet/agora
+/vms/agora/create_nodes.sh usu3 centre-3 $rootdir cfa usu14 nodes-pre.educaciodigital.cat
+/vms/agora/create_nodes.sh usu4 centre-4 $rootdir eoi usu15 eoi-pre.educaciodigital.cat
+/vms/agora/create_nodes.sh usu5 centre-5 $rootdir zer usu16 nodes-pre.educaciodigital.cat
 /vms/agora/create_nodes.sh usu6 centre-6 $rootdir creda usu11 pwc-int.educacio.intranet/agora
 /vms/agora/create_nodes.sh usu7 centre-7 $rootdir cda usu4 pwc-int.educacio.intranet/agora
 /vms/agora/create_nodes.sh usu8 centre-8 $rootdir ssee usu5 pwc-int.educacio.intranet/agora
