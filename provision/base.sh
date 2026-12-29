@@ -12,13 +12,17 @@ echo 'Installing base packages...'
 sudo dnf install -y texlive ghostscript texlive-dvisvgm poppler-utils unzip ImageMagick aspell graphviz git python3 python3-pip telnet > /dev/null 2>&1
 
 echo 'Installing exiftool...'
-wget "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-${EXIFTOOL_VERSION}.tar.gz/download" -O Image-ExifTool.tar.gz > /dev/null 2>&1
-tar -zxf Image-ExifTool.tar.gz > /dev/null 2>&1
-pushd Image-ExifTool-${EXIFTOOL_VERSION}/ > /dev/null || exit
-perl Makefile.PL > /dev/null
-sudo make install > /dev/null
-popd > /dev/null || exit
-rm -rf Image-ExifTool.tar.gz Image-ExifTool-${EXIFTOOL_VERSION}/
+# Downloaded from GitHub because it keeps all the versions. SourceForge removes the old ones when a new one is released.
+exiftool_dir=$(mktemp -d)
+if curl -fsSL --retry 3 "https://github.com/exiftool/exiftool/archive/refs/tags/${EXIFTOOL_VERSION}.tar.gz" |
+    tar -xz -C "$exiftool_dir" --strip-components=1 &&
+    (cd "$exiftool_dir" && perl Makefile.PL > /dev/null && sudo make install > /dev/null); then
+    echo "exiftool $EXIFTOOL_VERSION installed."
+else
+    # Do not exit, because the following steps do not depend on exiftool.
+    echo "ERROR: exiftool $EXIFTOOL_VERSION could not be installed"
+fi
+sudo rm -rf "$exiftool_dir"
 
 echo 'Setting locale...'
 sudo localectl set-locale LANG=ca_ES.utf8
