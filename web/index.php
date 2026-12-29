@@ -62,6 +62,7 @@
     <a href="/centre-7/">[Client 7]</a>
     <a href="/centre-8/">[Client 8]</a>
     <a href="/centre-9/">[Client 9]</a>
+    <a href="/centre-10/">[Client 10]</a>
     <br/>
     <br/>
 
